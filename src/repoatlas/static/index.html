@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Repoatlas — AI Codebase Context Compactor</title>
+  <style>
+    :root {
+      --bg: #121212;
+      --surface: rgba(28, 28, 30, 0.72);
+      --surface-solid: #1c1c1e;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f2f2f7;
+      --muted: #9a9aa4;
+      --accent: #6ea8fe;
+      --ok: #5cd698;
+      --ok-bg: rgba(92, 214, 152, 0.12);
+      --err: #ff6b6b;
+      --err-bg: rgba(255, 107, 107, 0.12);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      line-height: 1.6;
+      min-height: 100vh;
+      padding: 36px 20px 64px;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    h1 {
+      font-size: 1.45rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .card {
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    input[type="url"] {
+      flex: 1;
+      min-width: 240px;
+      background: rgba(14, 14, 16, 0.85);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 14px;
+      font-size: 0.94rem;
+      outline: none;
+    }
+
+    input[type="url"]:focus { border-color: var(--accent); }
+
+    button {
+      background: var(--accent);
+      color: #0b0d12;
+      font-weight: 600;
+      border: none;
+      border-radius: 12px;
+      padding: 11px 20px;
+      font-size: 0.92rem;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+
+    button:hover { opacity: 0.9; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .options-row {
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+    }
+
+    .status-banner {
+      display: none;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+    }
+
+    .status-banner.loading {
+      display: block;
+      background: rgba(110, 168, 254, 0.12);
+      border: 1px solid rgba(110, 168, 254, 0.3);
+      color: var(--accent);
+    }
+
+    .status-banner.error {
+      display: block;
+      background: var(--err-bg);
+      border: 1px solid rgba(255, 107, 107, 0.35);
+      color: var(--err);
+    }
+
+    .results {
+      display: none;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .results.visible { display: flex; }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+    }
+
+    .metric {
+      background: rgba(18, 18, 20, 0.75);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .metric-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+
+    .metric-value {
+      font-size: 1.25rem;
+      font-weight: 600;
+      margin-top: 2px;
+    }
+
+    .metric-value.ok { color: var(--ok); }
+
+    .section-title {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .pill-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .pill {
+      font-size: 0.82rem;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    ul.clean-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    ul.clean-list li {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(14, 14, 16, 0.65);
+      border: 1px solid var(--border);
+      font-size: 0.9rem;
+    }
+
+    .file-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    details {
+      background: rgba(14, 14, 16, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+
+    summary {
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.85rem;
+    }
+
+    .badge {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .badge.cached { background: var(--ok-bg); color: var(--ok); }
+    .badge.fresh { background: rgba(110, 168, 254, 0.14); color: var(--accent); }
+
+    .file-detail {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 0.86rem;
+      color: #d4d4dc;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .muted { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Doclify</h1>
+        <div class="subtitle">Two-stage Map-Reduce repository documentation with SHA-256 caching</div>
+      </div>
+      <div class="subtitle" id="healthText">Checking server...</div>
+    </header>
+
+    <section class="card">
+      <form id="analyzeForm">
+        <div class="input-row">
+          <input
+            type="url"
+            id="repoUrl"
+            required
+            placeholder="https://github.com/owner/repository"
+            value="https://github.com/vishvas2001/MultiModel-Research-Agent"
+          />
+          <button type="submit" id="submitBtn">Analyze Repo</button>
+        </div>
+        <div class="options-row">
+          <label class="checkbox-label">
+            <input type="checkbox" id="forceRefresh" />
+            Force refresh (bypass SQLite hash cache)
+          </label>
+          <span>Supports public GitHub repositories</span>
+        </div>
+      </form>
+    </section>
+
+    <div class="status-banner" id="statusBanner"></div>
+
+    <div class="results" id="results">
+      <section class="card">
+        <div class="section-title" id="repoTitle">Repository</div>
+        <div class="metrics" id="metricsGrid"></div>
+      </section>
+
+      <section class="card">
+        <div class="section-title">Project Summary</div>
+        <p id="projectSummary"></p>
+      </section>
+
+      <section class="card">
+        <div class="section-title">Technical Stack</div>
+        <div class="pill-list" id="techStack"></div>
+      </section>
+
+      <section class="card">
+        <div class="section-title">Architecture Layers</div>
+        <ul class="clean-list" id="archLayers"></ul>
+      </section>
+
+      <section class="card">
+        <div class="section-title">Entry Points & Setup</div>
+        <div class="pill-list" id="entryPoints" style="margin-bottom: 12px;"></div>
+        <p id="setupNotes" style="font-size: 0.9rem; color: #d4d4dc;"></p>
+      </section>
+
+      <section class="card">
+        <div class="section-title" id="filesHeading">Per-File Compacted Summaries</div>
+        <div class="file-list" id="fileList"></div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById("analyzeForm");
+    const repoUrlInput = document.getElementById("repoUrl");
+    const forceRefreshInput = document.getElementById("forceRefresh");
+    const submitBtn = document.getElementById("submitBtn");
+    const statusBanner = document.getElementById("statusBanner");
+    const resultsEl = document.getElementById("results");
+    const healthText = document.getElementById("healthText");
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function loadHealth() {
+      try {
+        const res = await fetch("/api/health");
+        const data = await res.json();
+        healthText.textContent = `${data.provider} · ${data.model} · ${data.cached_files} cached files`;
+      } catch {
+        healthText.textContent = "Server offline";
+      }
+    }
+
+    function setBanner(type, message) {
+      statusBanner.className = `status-banner ${type}`;
+      statusBanner.textContent = message;
+    }
+
+    function clearBanner() {
+      statusBanner.className = "status-banner";
+      statusBanner.textContent = "";
+    }
+
+    function renderResult(data) {
+      document.getElementById("repoTitle").textContent = data.repo_id;
+
+      const hitRate = data.total_files
+        ? Math.round((data.cache_hits / data.total_files) * 100)
+        : 0;
+
+      document.getElementById("metricsGrid").innerHTML = `
+        <div class="metric">
+          <div class="metric-label">Files Analyzed</div>
+          <div class="metric-value">${data.total_files}</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Cache Hits</div>
+          <div class="metric-value ok">${data.cache_hits} (${hitRate}%)</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">LLM Calls</div>
+          <div class="metric-value">${data.llm_calls}</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Latency</div>
+          <div class="metric-value">${(data.duration_ms / 1000).toFixed(2)}s</div>
+        </div>
+      `;
+
+      document.getElementById("projectSummary").textContent = data.overview.project_summary;
+
+      document.getElementById("techStack").innerHTML = data.overview.tech_stack
+        .map(item => `<span class="pill">${escapeHtml(item)}</span>`)
+        .join("");
+
+      document.getElementById("archLayers").innerHTML = data.overview.architecture_layers
+        .map(layer => `<li>${escapeHtml(layer)}</li>`)
+        .join("");
+
+      document.getElementById("entryPoints").innerHTML = data.overview.entry_points
+        .map(ep => `<span class="pill">${escapeHtml(ep)}</span>`)
+        .join("");
+
+      document.getElementById("setupNotes").textContent = data.overview.setup_notes;
+
+      document.getElementById("filesHeading").textContent =
+        `Per-File Compacted Summaries (${data.files.length})`;
+
+      document.getElementById("fileList").innerHTML = data.files.map(f => `
+        <details>
+          <summary>
+            <span>${escapeHtml(f.path)}</span>
+            <span class="badge ${f.cached ? "cached" : "fresh"}">
+              ${f.cached ? "CACHED" : "LLM"}
+            </span>
+          </summary>
+          <div class="file-detail">
+            <div>${escapeHtml(f.summary.purpose)}</div>
+            <div class="muted"><strong>Components:</strong> ${escapeHtml(f.summary.key_components.join(", ") || "none")}</div>
+            <div class="muted"><strong>Dependencies:</strong> ${escapeHtml(f.summary.dependencies.join(", ") || "none")}</div>
+          </div>
+        </details>
+      `).join("");
+
+      resultsEl.classList.add("visible");
+    }
+
+    form.addEventListener("submit", async e => {
+      e.preventDefault();
+      submitBtn.disabled = true;
+      resultsEl.classList.remove("visible");
+      setBanner("loading", "Fetching repository zipball and running Map-Reduce compaction...");
+
+      try {
+        const res = await fetch("/api/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            repo_url: repoUrlInput.value.trim(),
+            force_refresh: forceRefreshInput.checked,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || "Request failed");
+        }
+        clearBanner();
+        renderResult(data);
+        loadHealth();
+      } catch (err) {
+        setBanner("error", err.message || "Unexpected error");
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    loadHealth();
+  </script>
+</body>
+</html>

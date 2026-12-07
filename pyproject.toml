@@ -1,0 +1,31 @@
+[project]
+name = "repoatlas"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "vishvas2001", email = "vishvasp621@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi[standard]>=0.165.2",
+    "httpx>=0.29.0",
+    "ollama>=0.6.5",
+    "pathspec>=1.1.1",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "uvicorn>=0.55.0",
+]
+
+[project.scripts]
+doclify = "doclify:main"
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
