@@ -11,7 +11,6 @@ from urllib.parse import urlparse
 import httpx
 import pathspec
 
-
 IGNORED_DIRS = {
     ".git",
     "node_modules",
@@ -35,10 +34,29 @@ IGNORED_FILENAMES = {
 }
 
 IGNORED_EXTENSIONS = (
-    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".svg",
-    ".pdf", ".zip", ".tar", ".gz", ".woff", ".woff2", ".ttf",
-    ".mp4", ".mp3", ".exe", ".dll", ".pyc", ".db", ".sqlite",
-    ".min.js", ".min.css",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+    ".ico",
+    ".svg",
+    ".pdf",
+    ".zip",
+    ".tar",
+    ".gz",
+    ".woff",
+    ".woff2",
+    ".ttf",
+    ".mp4",
+    ".mp3",
+    ".exe",
+    ".dll",
+    ".pyc",
+    ".db",
+    ".sqlite",
+    ".min.js",
+    ".min.css",
 )
 
 
@@ -102,10 +120,7 @@ def _should_skip(rel_path: str, gitignore_spec: pathspec.PathSpec | None) -> boo
         return True
 
     # 3. Respect the repository's own .gitignore rules
-    if gitignore_spec and gitignore_spec.match_file(rel_path):
-        return True
-
-    return False
+    return bool(gitignore_spec and gitignore_spec.match_file(rel_path))
 
 
 def fetch_repo_files(
@@ -138,7 +153,9 @@ def fetch_repo_files(
     if resp.status_code == 404:
         raise ValueError(f"Repository '{owner}/{repo}' not found or is private")
     if resp.status_code in (403, 429):
-        raise ValueError("GitHub rate limit exceeded. Add GITHUB_TOKEN in .env or try again later.")
+        raise ValueError(
+            "GitHub rate limit exceeded. Add GITHUB_TOKEN in .env or try again later."
+        )
     resp.raise_for_status()
 
     files: list[SourceFile] = []
@@ -185,7 +202,11 @@ def fetch_repo_files(
 
 
 if __name__ == "__main__":
-    target = sys.argv[1] if len(sys.argv) > 1 else "https://github.com/vishvas2001/MultiModel-Research-Agent"
+    target = (
+        sys.argv[1]
+        if len(sys.argv) > 1
+        else "https://github.com/vishvas2001/MultiModel-Research-Agent"
+    )
     repo_id, extracted = fetch_repo_files(target)
     print(f"Repo: {repo_id} | Kept {len(extracted)} files:")
     for f in extracted:

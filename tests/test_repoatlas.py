@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
 from repoatlas.cache import SummaryCache
-from repoatlas.compactor import RepoatlasCompactor, FileSummary, RepoOverview
+from repoatlas.compactor import FileSummary, RepoatlasCompactor, RepoOverview
 from repoatlas.fetcher import SourceFile, fetch_repo_files, parse_github_url
 from repoatlas.main import app
 
@@ -20,6 +20,7 @@ T = TypeVar("T", bound=BaseModel)
 # ---------------------------------------------------------------------------
 # Test Double (implements StructuredLLM Protocol without inheriting anything)
 # ---------------------------------------------------------------------------
+
 
 class FakeLLM:
     def __init__(self) -> None:
@@ -67,13 +68,17 @@ def _make_zip_bytes(entries: dict[str, bytes | str]) -> bytes:
 # 1. Fetcher Tests
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     ("url", "expected"),
     [
         ("https://github.com/octocat/hello-world", ("octocat", "hello-world")),
         ("https://github.com/octocat/hello-world/", ("octocat", "hello-world")),
         ("https://github.com/octocat/hello-world.git", ("octocat", "hello-world")),
-        ("https://github.com/octocat/hello-world/tree/main/src", ("octocat", "hello-world")),
+        (
+            "https://github.com/octocat/hello-world/tree/main/src",
+            ("octocat", "hello-world"),
+        ),
     ],
 )
 def test_parse_github_url_valid(url: str, expected: tuple[str, str]) -> None:
@@ -94,7 +99,9 @@ def test_parse_github_url_invalid(bad_url: str) -> None:
         parse_github_url(bad_url)
 
 
-def test_fetch_repo_files_filters_gitignore_junk_and_binaries(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_fetch_repo_files_filters_gitignore_junk_and_binaries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     zip_bytes = _make_zip_bytes(
         {
             ".gitignore": "ignored.py\nsecret_dir/\n",
@@ -125,6 +132,7 @@ def test_fetch_repo_files_filters_gitignore_junk_and_binaries(monkeypatch: pytes
 # 2. Cache Tests
 # ---------------------------------------------------------------------------
 
+
 def test_cache_hit_invalidation_and_upsert(tmp_path: Path) -> None:
     cache = SummaryCache(tmp_path / "cache.db")
     v1 = {"purpose": "v1", "key_components": [], "dependencies": []}
@@ -144,6 +152,7 @@ def test_cache_hit_invalidation_and_upsert(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 # 3. Compactor Tests (Map-Reduce + Caching)
 # ---------------------------------------------------------------------------
+
 
 def test_compactor_uses_cache_on_second_run(tmp_path: Path) -> None:
     cache = SummaryCache(tmp_path / "cache.db")
@@ -171,7 +180,10 @@ def test_compactor_uses_cache_on_second_run(tmp_path: Path) -> None:
 # 4. FastAPI Endpoint Tests
 # ---------------------------------------------------------------------------
 
-def test_api_health_and_analyze_flow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+
+def test_api_health_and_analyze_flow(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     sample_files = [
         SourceFile(path="src/app.py", content="print('ok')", size=11, sha256="abc123")
     ]
@@ -195,7 +207,9 @@ def test_api_health_and_analyze_flow(tmp_path: Path, monkeypatch: pytest.MonkeyP
         assert bad.status_code == 400
 
         # Valid URL returns 200 with structured RepoOverview + latency
-        ok = client.post("/api/analyze", json={"repo_url": "https://github.com/owner/repo"})
+        ok = client.post(
+            "/api/analyze", json={"repo_url": "https://github.com/owner/repo"}
+        )
         assert ok.status_code == 200
         body = ok.json()
         assert body["repo_id"] == "owner/repo"

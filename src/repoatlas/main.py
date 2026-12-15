@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import time
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import AsyncIterator
 
 import httpx
 from fastapi import FastAPI, HTTPException
@@ -34,7 +34,7 @@ class AnalyzeResponse(AnalysisResult):
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Initialize shared dependencies once at startup and clean up on shutdown."""
     cache = SummaryCache(settings.cache_db_path)
     llm = build_llm(settings)
@@ -58,13 +58,17 @@ app = FastAPI(
 def serve_ui() -> FileResponse:
     index_file = STATIC_DIR / "index.html"
     if not index_file.exists():
-        raise HTTPException(status_code=404, detail="UI missing at src/doclify/static/index.html")
+        raise HTTPException(status_code=404, detail="UI file not found")
     return FileResponse(index_file)
 
 
 @app.get("/api/health")
 def health() -> dict:
-    model = settings.ollama_model if settings.llm_provider == "ollama" else settings.api_model
+    model = (
+        settings.ollama_model
+        if settings.llm_provider == "ollama"
+        else settings.api_model
+    )
     return {
         "status": "ok",
         "provider": settings.llm_provider,

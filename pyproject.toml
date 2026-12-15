@@ -1,7 +1,7 @@
 [project]
 name = "repoatlas"
 version = "0.1.0"
-description = "Add your description here"
+description = "LLM-powered GitHub repository analysis with structured summaries and content-based caching"
 readme = "README.md"
 authors = [
     { name = "vishvas2001", email = "vishvasp621@gmail.com" }
@@ -16,9 +16,6 @@ dependencies = [
     "pydantic-settings>=2.16.4",
     "uvicorn>=0.55.0",
 ]
-
-[project.scripts]
-doclify = "doclify:main"
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]

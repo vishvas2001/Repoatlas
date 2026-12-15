@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import time
 import json
 import sys
 from typing import Protocol, TypeVar
@@ -19,6 +18,7 @@ T = TypeVar("T", bound=BaseModel)
 # ---------------------------------------------------------------------------
 # Pydantic v2 Output Schemas
 # ---------------------------------------------------------------------------
+
 
 class FileSummary(BaseModel):
     purpose: str = Field(
@@ -80,6 +80,7 @@ class AnalysisResult(BaseModel):
 # Provider Abstraction (makes pytest mocking trivial)
 # ---------------------------------------------------------------------------
 
+
 class StructuredLLM(Protocol):
     def generate_json(
         self,
@@ -87,56 +88,8 @@ class StructuredLLM(Protocol):
         system_prompt: str,
         user_prompt: str,
         schema: type[T],
-        max_retries: int = 4,
-    ) -> T:
-        schema_str = json.dumps(schema.model_json_schema())
-        full_system = (
-            f"{system_prompt}\n"
-            f"Respond ONLY with valid JSON matching this JSON Schema:\n{schema_str}"
-        )
+    ) -> T: ...
 
-        payload = {
-            "model": self.model,
-            "temperature": 0.0,
-            "response_format": {"type": "json_object"},
-            "messages": [
-                {"role": "system", "content": full_system},
-                {"role": "user", "content": user_prompt},
-            ],
-        }
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json",
-        }
-
-        resp: httpx.Response | None = None
-        for attempt in range(max_retries + 1):
-            resp = httpx.post(
-                f"{self.base_url}/chat/completions",
-                headers=headers,
-                json=payload,
-                timeout=45.0,
-            )
-            if resp.status_code not in (429, 502, 503, 504):
-                break
-            if attempt == max_retries:
-                break
-
-            retry_after = resp.headers.get("retry-after")
-            try:
-                wait_seconds = min(float(retry_after), 20.0) if retry_after else float(2 ** (attempt + 1))
-            except ValueError:
-                wait_seconds = float(2 ** (attempt + 1))
-            time.sleep(wait_seconds)
-
-        assert resp is not None
-        resp.raise_for_status()
-        content = resp.json()["choices"][0]["message"]["content"].strip()
-
-        if content.startswith("```"):
-            content = content.strip("`").removeprefix("json").strip()
-
-        return schema.model_validate_json(content)
 
 class OllamaLLM:
     """Local provider using Ollama's grammar-constrained structured output."""
@@ -256,7 +209,9 @@ class RepoatlasCompactor:
         self.llm = llm
         self.max_file_chars = max_file_chars
 
-    def _summarize_file(self, repo_id: str, src: SourceFile) -> tuple[FileSummary, bool]:
+    def _summarize_file(
+        self, repo_id: str, src: SourceFile
+    ) -> tuple[FileSummary, bool]:
         """Stage 1 (Map): Return (FileSummary, was_cached)."""
         cached_dict = self.cache.get(repo_id, src.path, src.sha256)
         if cached_dict is not None:
@@ -330,19 +285,25 @@ class RepoatlasCompactor:
 
 
 if __name__ == "__main__":
-    target = sys.argv[1] if len(sys.argv) > 1 else "https://github.com/vishvas2001/MultiModel-Research-Agent"
+    target = (
+        sys.argv[1]
+        if len(sys.argv) > 1
+        else "https://github.com/vishvas2001/MultiModel-Research-Agent"
+    )
     repo_id, extracted = fetch_repo_files(
         target,
         max_files=settings.max_files,
         max_file_bytes=settings.max_file_bytes,
     )
-    compactor = DoclifyCompactor(
+    compactor = RepoatlasCompactor(
         cache=SummaryCache(settings.cache_db_path),
         llm=build_llm(settings),
     )
     result = compactor.analyze(repo_id, extracted)
     print(f"\nRepo: {result.repo_id}")
-    print(f"Files: {result.total_files} | Cache hits: {result.cache_hits} | LLM calls: {result.llm_calls}")
+    print(
+        f"Files: {result.total_files} | Cache hits: {result.cache_hits} | LLM calls: {result.llm_calls}"
+    )
     print(f"\nSummary:\n{result.overview.project_summary}")
     print(f"\nTech stack: {', '.join(result.overview.tech_stack)}")
     print("\nArchitecture layers:")

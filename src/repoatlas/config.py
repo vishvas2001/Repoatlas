@@ -33,4 +33,5 @@ class Settings(BaseSettings):
 
     github_token: str = ""
 
+
 settings = Settings()

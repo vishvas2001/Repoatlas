@@ -3,9 +3,10 @@ from __future__ import annotations
 import json
 import sqlite3
 import tempfile
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS file_summaries (
@@ -22,7 +23,7 @@ CREATE TABLE IF NOT EXISTS file_summaries (
 class SummaryCache:
     """SQLite-backed content-addressable cache for per-file LLM summaries."""
 
-    def __init__(self, db_path: Path | str = Path("data/doclify_cache.db")) -> None:
+    def __init__(self, db_path: Path | str = Path("data/repoatlas_cache.db")) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
@@ -81,7 +82,9 @@ class SummaryCache:
     def clear_repo(self, repo_id: str) -> int:
         """Delete all cached entries for a given repository. Returns rows deleted."""
         with self._connect() as conn:
-            cur = conn.execute("DELETE FROM file_summaries WHERE repo_id = ?", (repo_id,))
+            cur = conn.execute(
+                "DELETE FROM file_summaries WHERE repo_id = ?", (repo_id,)
+            )
             return cur.rowcount
 
     def count(self, repo_id: str | None = None) -> int:
@@ -101,7 +104,11 @@ if __name__ == "__main__":
     # Smoke test in a temporary directory so we never leave dummy rows in data/
     with tempfile.TemporaryDirectory() as tmp:
         cache = SummaryCache(Path(tmp) / "test.db")
-        sample = {"purpose": "FastAPI entry point", "key_components": ["app"], "dependencies": ["fastapi"]}
+        sample = {
+            "purpose": "FastAPI entry point",
+            "key_components": ["app"],
+            "dependencies": ["fastapi"],
+        }
 
         # 1. Cold miss
         print("1. Cold lookup:", cache.get("owner/repo", "src/main.py", "hash_v1"))
