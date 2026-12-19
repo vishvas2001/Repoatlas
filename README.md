@@ -1,685 +1,163 @@
 # RepoAtlas
 
-An AI-powered GitHub repository analysis engine that generates
-structured architectural overviews, technology stack breakdowns,
-and file-level documentation using a two-stage LLM pipeline.
+**Understand an unfamiliar GitHub repository before diving into its source code.**
 
-RepoAtlas reduces redundant LLM processing through SHA-256
-content-based caching, improving the efficiency of repeated
-repository analysis.
+RepoAtlas turns a public GitHub repo into a project overview, a technology breakdown, and file-by-file summaries. It uses a two-stage LLM pipeline and reuses summaries for files that haven't changed.
 
-## Performance Highlights
+[Live demo](https://repoatlas-h2ps.onrender.com/) · [Benchmark](#benchmark) · [Architecture](#architecture) · [Run locally](#run-locally) · [API](#api)
 
-| Metric | Observed Improvement |
-|--------|----------------------|
-| LLM call reduction | 92.31% |
-| Execution time reduction | 87.34% |
-| Repeated analysis speedup | 7.90x |
-| Warm-cache hit rate | 100% |
+## 🚀 Live demo
 
-Results obtained from a cold-cache and warm-cache experiment
-using a GitHub repository containing 12 eligible files.
+> [!TIP]
+> **[Launch RepoAtlas ↗](https://repoatlas-h2ps.onrender.com/)**
+>
+> No sign-in or visitor-supplied API key required. Paste
+> `https://github.com/vishvas2001/TextLens_API` and click **Analyze Repo**.
+> You'll get an architecture overview, entry points, setup notes, and file summaries.
 
-## Problem Statement
+The demo is hosted on **Render** and uses a **Gemini** model. The local setup below uses **Ollama**.
 
-Understanding an unfamiliar codebase can require significant time,
-especially when documentation is incomplete or outdated.
+## Benchmark
 
-Sending an entire repository to an LLM introduces several problems:
+**13 → 1 model calls** on an unchanged rerun of a 12-file repository.
 
-- Limited context windows.
-- Unnecessary processing of unchanged source files.
-- High inference latency.
-- Repeated API calls.
-- Inconsistent response structures.
-
-RepoAtlas addresses these problems through a two-stage
-summarization pipeline, persistent file-level caching,
-and structured output validation.
-
-## Features
-
-- Analyze public GitHub repositories.
-- Generate file-level documentation.
-- Identify technologies and dependencies.
-- Generate architectural overviews.
-- Identify application entry points.
-- Generate installation and setup summaries.
-- Detect source file changes using SHA-256 hashing.
-- Reuse cached summaries for unchanged files.
-- Support local and cloud-based LLM providers.
-- Validate generated outputs using Pydantic.
-- Track execution time, cache hits, and logical LLM calls.
-- Provide a browser-based interface and REST API.
-- Support Docker-based execution.
-
-## System Architecture
-
-```text
-                  Client / Web Interface
-                           |
-                           v
-                      FastAPI API
-                           |
-                           v
-                  Repository Fetcher
-                           |
-                           v
-                   Source File Filter
-                           |
-                           v
-                   SHA-256 Fingerprint
-                           |
-                           v
-                    SQLite Cache
-                     /          \
-                Cache Hit     Cache Miss
-                    |              |
-                    |        Stage 1: Map
-                    |       LLM File Summary
-                    |              |
-                    |        Cache Storage
-                    |              |
-                    +------+-------+
-                           |
-                    File Summaries
-                           |
-                    Stage 2: Reduce
-                   Repository Synthesis
-                           |
-                  Pydantic Validation
-                           |
-                  Structured API Response
-```
-
-RepoAtlas follows a modular monolithic architecture that
-separates repository ingestion, caching, LLM integration,
-data validation, and HTTP request handling.
-
-## Technical Stack
-
-| Technology | Purpose |
-|------------|---------|
-| Python 3.12 | Core application logic |
-| FastAPI | REST API development |
-| Uvicorn | ASGI application server |
-| Pydantic | Structured data validation |
-| Pydantic Settings | Environment configuration |
-| SQLite | Persistent summary caching |
-| HTTPX | HTTP requests and cloud LLM integration |
-| Ollama | Local LLM inference |
-| SHA-256 | File content fingerprinting |
-| Pathspec | Gitignore-based file filtering |
-| Zipfile | In-memory archive processing |
-| HTML, CSS, JavaScript | Browser-based interface |
-| Pytest | Automated testing |
-| Ruff | Linting and formatting |
-| uv | Dependency management |
-| Docker | Containerization |
-
-## Engineering Highlights
-
-### 1. Two-Stage Map-Reduce Pipeline
-
-Instead of submitting an entire repository to an LLM,
-RepoAtlas divides the analysis into two stages.
-
-#### Stage 1: Map
-
-Each eligible source file is processed independently.
-
-The LLM generates a structured FileSummary containing:
-
-- File purpose.
-- Important components.
-- Dependencies.
-
-Large source files are truncated according to configurable
-character limits before summarization.
-
-#### Stage 2: Reduce
-
-Individual file summaries are combined with the analyzed
-file tree to generate a structured RepoOverview.
-
-The final overview contains:
-
-- Project summary.
-- Technology stack.
-- Architectural layers.
-- Application entry points.
-- Setup instructions.
-
-This approach reduces the amount of raw source code submitted
-during final repository synthesis.
-
-### 2. SHA-256 Content-Based Caching
-
-Every eligible file receives a SHA-256 fingerprint based
-on its contents.
-
-The cache lookup uses:
-
-```text
-Repository ID + File Path + SHA-256 Hash
-```
-
-The caching workflow is:
-
-```text
-Read source file
-       |
-Calculate SHA-256
-       |
-Query SQLite cache
-       |
-       +-- Hash matches --> Reuse existing summary
-       |
-       +-- Hash differs --> Generate new summary
-                                  |
-                            Update cache
-```
-
-When a file changes, its hash changes, causing a cache miss
-and triggering fresh summarization.
-
-Unchanged files reuse their previously generated summaries,
-reducing unnecessary LLM calls.
-
-### 3. SQLite Persistence
-
-File summaries are stored in a persistent SQLite database.
-
-The cache stores:
-
-- Repository identifier.
-- Source file path.
-- SHA-256 fingerprint.
-- Structured summary as JSON.
-- Last update timestamp.
-
-The database uses a composite primary key consisting of
-the repository identifier and file path.
-
-SQLite upsert operations update existing records when
-source file contents change.
-
-Write-ahead logging (WAL) mode supports improved
-database concurrency.
-
-### 4. Provider-Independent LLM Interface
-
-RepoAtlas defines a common LLM interface using Python Protocol.
-
-```text
-              StructuredLLM
-                (Protocol)
-               /          \
-              /            \
-        OllamaLLM      OpenAICompatLLM
-              \            /
-               \          /
-             RepoatlasCompactor
-```
-
-This abstraction separates repository analysis logic from
-specific LLM providers.
-
-Supported provider types:
-
-- Local Ollama models.
-- OpenAI-compatible cloud APIs.
-
-The same analysis pipeline can operate with different
-providers without modifying its core business logic.
-
-The interface also enables deterministic testing using
-a FakeLLM implementation.
-
-### 5. Structured LLM Outputs
-
-Pydantic models define the expected structure of
-generated summaries and repository overviews.
-
-Structured validation helps detect malformed or
-incomplete model responses.
-
-However, schema validation does not guarantee the
-factual correctness of generated documentation.
-
-### 6. In-Memory Repository Ingestion
-
-RepoAtlas downloads repository archives and processes
-them using in-memory ZIP handling.
-
-Source file filtering helps exclude unnecessary content
-such as binaries, lockfiles, ignored files, and files
-exceeding configured size limits.
-
-The application exposes configurable restrictions for:
-
-- Maximum number of analyzed files.
-- Maximum file size in bytes.
-- Maximum source characters per summarization request.
-
-These restrictions control processing workload and
-reduce unnecessary LLM input.
-
-### 7. Synchronous Request Execution
-
-Repository fetching and LLM communication use synchronous
-operations.
-
-The analysis endpoint is implemented as a synchronous
-FastAPI route, allowing FastAPI to execute blocking
-operations in its worker thread pool rather than directly
-blocking the asynchronous event loop.
-
-## Performance Benchmark
-
-### Test Repository
-
-Repository: TextLens API
-
-https://github.com/vishvas2001/TextLens_API
-
-Number of eligible files: 12
-
-### Benchmark Methodology
-
-1. Analyze the repository with force_refresh enabled.
-2. Record execution time, cache hits, and logical LLM calls.
-3. Analyze the same unchanged repository with caching enabled.
-4. Compare the recorded metrics.
-
-### Results
-
-| Metric | Cold Cache | Warm Cache |
-|--------|-----------:|-----------:|
+| Metric | Cold cache | Warm cache |
+| --- | ---: | ---: |
 | Files analyzed | 12 | 12 |
-| Cache hits | 0 | 12 |
-| Cache hit rate | 0% | 100% |
+| Cached file summaries reused | 0 | 12 |
 | Logical LLM calls | 13 | 1 |
-| Execution time (ms) | 309,598 | 39,194 |
-| Execution time (s) | 309.60 | 39.19 |
+| End-to-end runtime | 309.60 s | 39.19 s |
 
-### Observed Improvements
+That was **92.31% fewer logical model calls** and about **7.9× faster** in one local Ollama benchmark on [TextLens API](https://github.com/vishvas2001/TextLens_API), run on December 15, 2026. The cold run forced a refresh; the warm run analyzed the same unchanged repo. This is not a hosted-demo speed claim. Logical calls count generation operations as tracked by RepoAtlas, not provider billing requests.
 
-| Metric | Result |
-|--------|--------|
-| LLM call reduction | 92.31% |
-| Execution time reduction | 87.34% |
-| Speedup | 7.90x |
-| Execution time saved | 270.40 seconds |
+## Architecture
 
-### Execution Time Comparison
-
-```text
-Cold Cache   |██████████████████████████████| 309.60 s
-
-Warm Cache   |████                          |  39.19 s
+```mermaid
+flowchart TD
+    A["Public GitHub repo"] --> B["Download ZIP and filter eligible files"]
+    B --> C["Fingerprint each file with SHA-256"]
+    C --> D{"Matching SQLite cache entry?"}
+    D -->|Yes| E["Reuse file summary"]
+    D -->|No| F["Summarize file with the LLM"]
+    F --> G["Save file summary in SQLite"]
+    E --> H["Synthesize a repository overview"]
+    G --> H
+    H --> I["Validate response with Pydantic"]
+    I --> J["Return the result through FastAPI"]
 ```
 
-### LLM Call Comparison
+- **Ingest:** Download the repository archive in memory, filter out ineligible files, and limit how much text is sent per file.
+- **Map:** Summarize each eligible file independently. SQLite stores the summary by repository and file path, with a content fingerprint to decide whether it can be reused.
+- **Reduce:** Combine the file summaries and file tree into a project overview. The final overview is regenerated even when every file summary is cached.
+- **Validate:** Pydantic checks the shapes of file summaries and the final overview. Validation does not guarantee factual accuracy.
 
-```text
-Cold Cache   |█████████████| 13 calls
+Python protocols let the same pipeline work with Ollama, OpenAI-compatible cloud APIs, or a fake provider for tests.
 
-Warm Cache   |█            |  1 call
-```
+## Stack
 
-During cold-cache execution, RepoAtlas generated 12 individual
-file summaries followed by one repository synthesis call.
+| Layer | Tools |
+| --- | --- |
+| API and validation | Python 3.12+, FastAPI, Uvicorn, Pydantic |
+| LLM integration | Ollama locally, OpenAI-compatible APIs in the cloud, HTTPX |
+| File processing and cache | ZIP archives, Pathspec, SHA-256 fingerprints, SQLite |
+| UI and tooling | HTML, CSS, JavaScript, uv, pytest, Ruff, Docker |
 
-During warm-cache execution, all 12 file summaries were
-retrieved from SQLite. Only the final repository synthesis
-required an LLM call.
+## Run locally
 
-The final repository overview is not currently cached.
-
-These results represent a single cold-cache and warm-cache
-experiment conducted on December 15, 2026.
-
-Performance varies depending on repository size, model
-selection, hardware, network conditions, and provider latency.
-
-The logical LLM call count represents generation operations
-tracked by the application, rather than provider-side
-billing or network request measurements.
-
-## Project Structure
-
-```text
-RepoAtlas/
-├── src/
-│   └── repoatlas/
-│       ├── __init__.py
-│       ├── main.py
-│       ├── cache.py
-│       ├── compactor.py
-│       ├── config.py
-│       ├── fetcher.py
-│       └── static/
-│           └── index.html
-├── tests/
-├── data/
-│   └── repoatlas_cache.db
-├── Dockerfile
-├── pyproject.toml
-├── uv.lock
-├── .gitignore
-└── README.md
-```
-
-The cache database is generated at runtime.
-
-### Module Responsibilities
-
-| Module | Responsibility |
-|--------|----------------|
-| main.py | API endpoints and application lifecycle |
-| cache.py | SQLite persistence and cache management |
-| compactor.py | LLM providers and analysis pipeline |
-| config.py | Environment-based configuration |
-| fetcher.py | Repository fetching and source filtering |
-| static/index.html | Browser-based user interface |
-| tests/ | Automated tests |
-
-## Getting Started
-
-### Prerequisites
-
-- Python 3.12 or newer.
-- Git.
-- uv package manager.
-- Ollama or an OpenAI-compatible API provider.
-
-Docker is optional.
-
-### Installation
-
-Clone the repository:
+**Requirements:** Python 3.12+, Git, [uv](https://docs.astral.sh/uv/), and [Ollama](https://ollama.com/).
 
 ```bash
 git clone https://github.com/vishvas2001/Repoatlas.git
 cd Repoatlas
-```
-
-Install dependencies:
-
-```bash
 uv sync
-```
-
-## Configuration
-
-Create a `.env` file in the project root.
-
-### Option A: Local LLM with Ollama
-
-```env
-LLM_PROVIDER=ollama
-
-OLLAMA_MODEL=qwen3.5:4b
-OLLAMA_NUM_CTX=4096
-
-CACHE_DB_PATH=data/repoatlas_cache.db
-
-MAX_FILES=40
-MAX_FILE_BYTES=50000
-MAX_FILE_CHARS=6000
-```
-
-Ensure the configured model is installed:
-
-```bash
 ollama pull qwen3.5:4b
 ```
 
-Start Ollama if it is not already running:
+Start Ollama if it isn't running already. Create a `.env` in the repo root:
 
-```bash
-ollama serve
-```
-
-### Option B: OpenAI-Compatible Cloud Provider
-
-```env
-LLM_PROVIDER=openai_compat
-
-API_BASE_URL=https://api.groq.com/openai/v1
-API_KEY=your_api_key
-API_MODEL=llama-3.1-8b-instant
-
+```dotenv
+LLM_PROVIDER=ollama
+OLLAMA_MODEL=qwen3.5:4b
+OLLAMA_NUM_CTX=4096
 CACHE_DB_PATH=data/repoatlas_cache.db
-
-MAX_FILES=15
-MAX_FILE_BYTES=50000
-MAX_FILE_CHARS=3000
 ```
 
-Provider URLs and model identifiers must match the
-selected provider's supported configuration.
-
-Never commit API keys or access tokens to GitHub.
-
-### Environment Variables
-
-| Variable | Description |
-|----------|-------------|
-| LLM_PROVIDER | Local or cloud LLM provider |
-| OLLAMA_MODEL | Local model identifier |
-| OLLAMA_NUM_CTX | Ollama context window configuration |
-| API_BASE_URL | OpenAI-compatible API base URL |
-| API_KEY | Cloud provider authentication key |
-| API_MODEL | Cloud model identifier |
-| CACHE_DB_PATH | SQLite cache database location |
-| MAX_FILES | Maximum files analyzed per repository |
-| MAX_FILE_BYTES | Maximum eligible source file size |
-| MAX_FILE_CHARS | Maximum source characters per file |
-| GITHUB_TOKEN | Optional GitHub authentication token |
-
-## Running the Application
-
-Start the FastAPI server:
+Then start the app:
 
 ```bash
 uv run uvicorn repoatlas.main:app --reload --port 9000
 ```
 
-Web interface:
+Open the [web UI](http://localhost:9000) or the [interactive API docs](http://localhost:9000/docs).
 
-```text
-http://localhost:9000
+<details>
+<summary><strong>Use a cloud provider or run with Docker</strong></summary>
+
+For an OpenAI-compatible cloud provider, use these settings instead of the Ollama settings:
+
+```dotenv
+LLM_PROVIDER=openai_compat
+API_BASE_URL=https://your-provider.example/v1
+API_KEY=your_api_key
+API_MODEL=your_supported_model_id
+CACHE_DB_PATH=data/repoatlas_cache.db
+MAX_FILES=15
+MAX_FILE_BYTES=50000
+MAX_FILE_CHARS=3000
 ```
 
-Interactive API documentation:
+Use the base URL and model ID published by your provider. Keep your real API key out of Git. With cloud inference, analyzed source content is sent to that provider.
 
-```text
-http://localhost:9000/docs
-```
-
-## API Reference
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | / | Browser-based interface |
-| GET | /api/health | Application and cache status |
-| POST | /api/analyze | Analyze a GitHub repository |
-
-### Health Check
-
-```bash
-curl http://localhost:9000/api/health
-```
-
-The endpoint returns the configured LLM provider,
-model identifier, and number of cached files.
-
-### Analyze Repository
-
-```bash
-curl -X POST http://localhost:9000/api/analyze \
-  -H "Content-Type: application/json" \
-  -d '{
-    "repo_url": "https://github.com/vishvas2001/TextLens_API",
-    "force_refresh": false
-  }'
-```
-
-### Request Parameters
-
-| Field | Type | Description |
-|-------|------|-------------|
-| repo_url | string | Public GitHub repository URL |
-| force_refresh | boolean | Clear existing summaries before analysis |
-
-### Response Fields
-
-| Field | Description |
-|-------|-------------|
-| repo_id | Repository identifier |
-| total_files | Number of analyzed files |
-| cache_hits | Number of reused file summaries |
-| llm_calls | Number of logical LLM generation calls |
-| overview | Structured repository overview |
-| files | Individual file analysis results |
-| duration_ms | End-to-end analysis duration |
-
-## Running with Docker
-
-Build the Docker image:
+The Docker example below uses a configured cloud-provider `.env`. The named volume keeps the SQLite cache across container restarts.
 
 ```bash
 docker build -t repoatlas:0.1.0 .
+docker run --rm -p 9000:8000 --env-file .env \
+  -v repoatlas-data:/app/data repoatlas:0.1.0
 ```
 
-Run the container with a configured cloud provider:
+</details>
+
+## API
+
+| Method | Endpoint | What it returns |
+| --- | --- | --- |
+| GET | `/` | Browser interface |
+| GET | `/api/health` | Provider, configured model, and cache status |
+| POST | `/api/analyze` | Repo overview, per-file summaries, and analysis metrics |
 
 ```bash
-docker run --rm \
-  -p 9000:8000 \
-  --env-file .env \
-  -v repoatlas-data:/app/data \
-  repoatlas:0.1.0
+curl -X POST http://localhost:9000/api/analyze \
+  -H 'Content-Type: application/json' \
+  -d '{"repo_url":"https://github.com/vishvas2001/TextLens_API","force_refresh":false}'
 ```
 
-The Docker volume preserves the SQLite cache between
-container restarts.
+Set `force_refresh` to `true` to clear cached summaries for that repo before analysis. The response includes `repo_id`, `total_files`, `cache_hits`, `llm_calls`, `overview`, `files`, and `duration_ms`.
 
-Open:
+## Code map
 
-```text
-http://localhost:9000
-```
-
-When using Ollama with Docker, additional networking
-configuration may be required to access the host's
-Ollama service.
-
-## Automated Testing
-
-Run the test suite:
+| File | Responsibility |
+| --- | --- |
+| `src/repoatlas/main.py` | FastAPI routes and application lifecycle |
+| `src/repoatlas/fetcher.py` | Repository fetching and source filtering |
+| `src/repoatlas/compactor.py` | LLM providers and the two-stage analysis |
+| `src/repoatlas/cache.py` | SQLite file-summary cache |
+| `src/repoatlas/config.py` | Environment-based configuration |
+| `tests/` | Automated tests |
 
 ```bash
 uv run pytest -v
-```
-
-The project uses test doubles to isolate application
-logic from external LLM providers.
-
-Testing with a FakeLLM enables predictable outputs
-without requiring live model inference.
-
-Temporary SQLite databases isolate cache tests from
-application data.
-
-## Code Quality
-
-Check linting:
-
-```bash
 uv run ruff check .
-```
-
-Check formatting:
-
-```bash
 uv run ruff format --check .
 ```
 
-## Design Decisions and Trade-offs
+Tests use a fake LLM and temporary SQLite databases, so they don't need a live model or API key.
 
-| Decision | Reason |
-|----------|--------|
-| Two-stage summarization | Reduce raw source context requirements |
-| SHA-256 hashing | Detect source content changes |
-| SQLite | Lightweight persistent caching |
-| Python Protocol | Decouple LLM providers from business logic |
-| Pydantic | Validate structured model responses |
-| Sequential processing | Simplify inference and execution management |
-| Modular monolith | Reduce deployment complexity |
-| In-memory ZIP processing | Avoid extracting entire repositories to disk |
-| uv | Reproducible dependency management |
-| Docker | Consistent application execution |
+## Limitations
 
-## Known Limitations
+- Only public GitHub repositories are supported. File and character limits may exclude some source code.
+- File summaries are generated sequentially, so a cold run can be slow. Very small repos can fail validation if the model produces fewer architecture layers than the schema requires.
+- Changing the model or prompt doesn't automatically invalidate existing file summaries.
+- Generated summaries can be wrong. The project does not currently implement authentication, rate limiting, or multi-tenant isolation.
 
-- Only public GitHub repositories are currently supported.
-- File summarization is performed sequentially.
-- Cold-cache execution can be slow for larger repositories.
-- The final repository overview is regenerated for each analysis.
-- Generated documentation may contain factual inaccuracies.
-- File and character limits may exclude relevant source code.
-- Large repository archives can increase memory consumption.
-- Cache entries are not automatically invalidated when the
-  model or summarization prompt changes.
-- Source code may contain adversarial instructions that
-  influence LLM-generated summaries.
-- Authentication, rate limiting, and multi-tenant isolation
-  are not implemented.
-- The application has not been validated under production-scale load.
-
-When using cloud LLM providers, analyzed source content
-is transmitted to the configured provider.
-
-## Future Improvements
-
-- Bounded concurrent file summarization.
-- Model-aware and prompt-aware cache invalidation.
-- Repository-level overview caching.
-- Token-aware context management.
-- Provider retry and exponential backoff mechanisms.
-- Repository archive size restrictions.
-- Prompt injection resistance.
-- Automated documentation quality evaluation.
-- Markdown documentation export.
-- Load testing and performance monitoring.
-- Background processing for long-running analysis requests.
-
-## Learning Outcomes
-
-This project demonstrates practical application of:
-
-- LLM application architecture.
-- Structured output generation.
-- Dependency inversion and provider abstraction.
-- Content-based caching.
-- Cache invalidation strategies.
-- Cryptographic hashing.
-- SQLite database operations.
-- REST API design.
-- Context management.
-- Automated testing with test doubles.
-- Performance benchmarking.
-- Containerized application deployment.
-
-## Author
-
-**Vishvas Parmar**
-
-Computer Engineering Graduate
-
-Python Backend Development | Software Engineering | Generative AI
-
-GitHub: https://github.com/vishvas2001
+Built by [Vishvas Parmar](https://github.com/vishvas2001).
